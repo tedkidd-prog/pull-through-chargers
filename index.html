@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>US pull-through and trailer-friendly EV fast chargers</title>
+  <meta name="description" content="A map and state-by-state list of US DC fast chargers with pull-through or trailer-friendly stalls, compiled December 3, 2026.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>US pull-through and trailer-friendly fast chargers</h1>
+      <p>Where a car or truck towing a camper or boat may be able to plug in at a DC fast charger without unhitching. Tesla is the only network that publishes pull-through detail per stall; other networks appear as documented sites or as clearly labeled candidates.</p>
+      <span class="asof">Data compiled December 3, 2026 (America/New_York)</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <div id="load-error" class="error" hidden></div>
+      <div id="metrics" class="metrics"></div>
+
+      <div class="callout">
+        <strong>Near Rochester, NY</strong>
+        <p>The Tesla Supercharger at Wegmans, 2301 Lyell Ave, has 1 trailer-friendly stall of 12 (up to 325 kW) and is open to other EVs. Other trailer-friendly Tesla sites in New York are Champlain, Garden City and Queensbury. A Queens site is not yet open. Unconfirmed Pilot / Flying J candidates in New York are Pembroke (west of Rochester), Rotterdam and Castleton-on-Hudson.</p>
+      </div>
+
+      <section id="map-section">
+        <h2>Map</h2>
+        <p class="lede">Toggle layers, then click a marker for address, stall counts, power and the source. Hollow red markers are Tesla sites that are planned, permitted or under construction. Candidate layers are real charging sites, but pull-through is not confirmed at each one.</p>
+        <div id="layers" class="layers"></div>
+        <div class="toolbar">
+          <button type="button" id="near-me">Find near me</button>
+          <button type="button" class="secondary" id="reset-view">Reset map</button>
+        </div>
+        <div class="map-frame">
+          <div id="map" role="region" aria-label="Map of US pull-through fast chargers"></div>
+        </div>
+        <p class="map-caption">Map tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Marker clustering groups nearby sites until you zoom in.</p>
+      </section>
+
+      <section id="counts">
+        <h2>By state</h2>
+        <p class="lede">Tesla counts are sites with at least one trailer-friendly stall. Click a column header to sort, or a row to filter the site list and zoom the map to that state.</p>
+        <div class="table-wrap">
+          <table id="counts-table"></table>
+        </div>
+      </section>
+
+      <section id="list">
+        <h2>All sites</h2>
+        <p class="lede">The list follows the layer toggles above the map. Search by city, address, name or network. Click a row to open it on the map. Pull-through stall counts are unknown for candidates.</p>
+        <div class="toolbar">
+          <label class="field">Search
+            <input type="search" id="q" placeholder="City, address, name or network" autocomplete="off">
+          </label>
+          <label class="field">State
+            <select id="state-filter"><option value="ALL">All states</option></select>
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table id="list-table"></table>
+        </div>
+        <div id="pager" class="pager"></div>
+      </section>
+
+      <section id="documented" class="sources">
+        <h2>Documented non-Tesla sites</h2>
+        <p>These are the only non-Tesla sites with site-specific evidence of pull-through or trailer access in the sources below. Everything else on those networks is unconfirmed.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Network</th>
+                <th>Location</th>
+                <th class="num">Pull-through</th>
+                <th>Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>IONNA</td>
+                <td>2727 Brice Road, Reynoldsburg, OH</td>
+                <td class="num">12 of 12</td>
+                <td>All stalls pull-through per Charged EVs (July 30, 2025)</td>
+              </tr>
+              <tr>
+                <td>Electrify America</td>
+                <td>1850 N Hwy 191, Moab, UT (RMP Moab)</td>
+                <td class="num">1 of 8</td>
+                <td>One stall designed for trucks and trailers per Rocky Mountain Power (June 27, 2024)</td>
+              </tr>
+              <tr>
+                <td>Electrify America</td>
+                <td>71808 Baker Blvd, Baker, CA (Ultra Gas and Mart)</td>
+                <td class="num">not specified</td>
+                <td>RVIA / Black &amp; Veatch (May 2023) names Baker as Electrify America’s first pull-through site; matched to this listing by town only, so verify</td>
+              </tr>
+              <tr>
+                <td>Rivian Adventure Network</td>
+                <td>232 G Street, Salida, CO</td>
+                <td class="num">1 of 4</td>
+                <td>First RAN site (June 2022): one of four chargers pull-through per the same RVIA report; current layout not verified</td>
+              </tr>
+              <tr>
+                <td>ChargePoint</td>
+                <td>6811 Southpoint Parkway, Jacksonville, FL</td>
+                <td class="num">not specified</td>
+                <td>AFDC site note: accessible to large vehicles and trailers in tow</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="sources" class="sources">
+        <h2>Sources and currency</h2>
+        <ul>
+          <li><strong>supercharge.info</strong> (all-sites API) — every Tesla site, stall counts, kW and the <code>trailerFriendly</code> stall attribute. Pulled December 3, 2026. Community-maintained; there is no per-site verification date.</li>
+          <li><strong>US DOE Alternative Fuel Data Center</strong> station API — coordinates, ports and kW for non-Tesla sites. Dataset updated December 3, 2026; individual sites were last confirmed from 2024 to 2026. The older developer.nrel.gov host was down, so this pull used the current developer.nlr.gov endpoint.</li>
+          <li><strong>Press and reports</strong> — pull-through evidence for IONNA, Electrify America, Rivian and Pilot, dated in the links below.</li>
+        </ul>
+        <ul class="links">
+          <li><a href="https://www.evgo.com/press-release/pilot-general-motors-and-evgo-power-ev-road-trips-with-more-than-300-fast-charging-locations-nationwide/">Pilot, GM and EVgo pass 300 locations</a> <span class="site">evgo.com · August 4, 2026</span></li>
+          <li><a href="https://rivian.com/support/article/are-rivian-adventure-network-sites-able-to-handle-vehicles-pulling-a-trailer">Rivian: can Adventure Network sites handle a trailer?</a> <span class="site">rivian.com</span></li>
+          <li><a href="https://chargedevs.com/newswire/ionnas-rechargery-ev-charging-stations-are-getting-rave-reviews/">IONNA’s Rechargery stations getting rave reviews</a> <span class="site">chargedevs.com · July 30, 2025</span></li>
+          <li><a href="https://evchargingstations.com/chargingnews/ionna-ceo-seth-cutler/">IONNA CEO on pull-through stalls after the 200th Rechargery</a> <span class="site">evchargingstations.com · October 17, 2026</span></li>
+          <li><a href="https://www.rockymountainpower.net/about/newsroom/news-releases/moab-electric-vehicle-charging-station.html">Electrify America and Rocky Mountain Power open the Moab station</a> <span class="site">rockymountainpower.net · June 27, 2024</span></li>
+          <li><a href="https://www.rvia.org/system/files/media/file/Reimagining%20the%20EV%20Charging%20Landscape%20Report.pdf">Reimagining the EV Charging Landscape (RVIA)</a> <span class="site">rvia.org · May 2023</span></li>
+        </ul>
+      </section>
+
+      <section id="caveats" class="caveats">
+        <h2>What this does not cover</h2>
+        <ul>
+          <li>Tesla stall labels are community-entered, and only about a third of US Tesla Supercharger sites have the trailer-friendly attribute recorded at all, so more trailer-friendly sites likely exist.</li>
+          <li>Pilot / Flying J, Rivian, Love’s, Walmart, Mercedes and Electrify America publish no per-site pull-through list, so only the five documented sites above are confirmed for those networks.</li>
+          <li>Candidates are real fast-charging sites on those networks, not confirmed pull-through. Check the site in the network’s app, PlugShare photos or satellite view before relying on one.</li>
+          <li>Pull-through status does not guarantee that a long truck and trailer fits, and some listed pull-through stalls dead-end. Allow for unhitching.</li>
+          <li>Rivian Adventure Network access may be limited to Rivian vehicles at some sites; check access before routing there.</li>
+          <li>Love’s, Walmart, Mercedes-Benz HPC, bp pulse and other networks have no pull-through data here. IONNA sites beyond Reynoldsburg are unconfirmed, though IONNA plans pull-through stalls where possible.</li>
+          <li>The AFDC medium/heavy-duty layer is off by default. Those sites are flagged in the Alternative Fuel Data Center as accessible to medium or heavy-duty vehicles; pull-through is not stated.</li>
+          <li>PlugShare has a pull-through filter, but no public API, so it was not used to build this list.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>A personal compilation, not an official Tesla, IONNA, Electrify America, Pilot, Rivian, ChargePoint or Department of Energy product. Always confirm a site before you tow in. Source data and this page were compiled December 3, 2026.</p>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
