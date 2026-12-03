@@ -13,9 +13,9 @@
 
   const LAYERS = [
     { id: "tesla", label: "Tesla, open", on: true },
-    { id: "teslaSoon", label: "Tesla, not yet open", on: true, hollow: true },
+    { id: "teslaSoon", label: "Tesla, not yet open", on: false, hollow: true },
     { id: "documented", label: "Other network, documented", on: true },
-    { id: "pilot", label: "Pilot / Flying J, candidate", on: true },
+    { id: "pilot", label: "Pilot / Flying J, candidate", on: false },
     { id: "rivian", label: "Rivian, candidate", on: false },
     { id: "mdhd", label: "AFDC medium/heavy-duty access (pull-through not stated)", on: false }
   ];
@@ -102,17 +102,18 @@
 
   const state = {
     sites: [],
-    layerOn: Object.fromEntries(LAYERS.map((L) => [L.id, L.on])),
+    layerOn: Object.fromEntries(LAYERS.map((ly) => [ly.id, ly.on])),
     map: null,
     clusters: {},
     markers: new Map(),
+    built: {},
     activeId: null,
     listQuery: "",
     listState: "ALL",
     listSort: "state",
     listDir: "asc",
     listPage: 1,
-    pageSize: 75,
+    pageSize: 50,
     countSort: "stalls",
     countDir: "desc",
     here: null
@@ -220,20 +221,20 @@
 
   function renderLayers() {
     const box = $("#layers");
-    box.innerHTML = LAYERS.map(function (L) {
+    box.innerHTML = LAYERS.map(function (ly) {
       return (
         '<label class="layer' +
-        (state.layerOn[L.id] ? "" : " off") +
+        (state.layerOn[ly.id] ? "" : " off") +
         '"><input type="checkbox" data-layer="' +
-        L.id +
+        ly.id +
         '"' +
-        (state.layerOn[L.id] ? " checked" : "") +
+        (state.layerOn[ly.id] ? " checked" : "") +
         '> <span class="swatch' +
-        (L.hollow ? " hollow" : "") +
+        (ly.hollow ? " hollow" : "") +
         '" style="background:' +
-        COLORS[L.id] +
+        COLORS[ly.id] +
         '"></span>' +
-        esc(L.label) +
+        esc(ly.label) +
         "</label>"
       );
     }).join("");
@@ -346,8 +347,9 @@
     const rows = filteredList();
     const pages = Math.max(1, Math.ceil(rows.length / state.pageSize));
     if (state.listPage > pages) state.listPage = pages;
-    const start = (state.listPage - 1) * state.pageSize;
-    const pageRows = rows.slice(start, start + state.pageSize);
+    const start = 0;
+    const shownCount = Math.min(rows.length, state.listPage * state.pageSize);
+    const pageRows = rows.slice(0, shownCount);
     const showDist = state.here && state.listSort === "distance";
 
     const headers = [
@@ -439,33 +441,15 @@
       });
     });
 
-    const from = rows.length ? start + 1 : 0;
-    const to = Math.min(rows.length, start + state.pageSize);
+    const to = shownCount;
     $("#pager").innerHTML =
-      "<span>" +
-      from +
-      "–" +
-      to +
-      " of " +
-      rows.length +
-      " sites</span>" +
-      (pages > 1
-        ? '<button type="button" class="secondary" id="prev-page"' +
-          (state.listPage === 1 ? " disabled" : "") +
-          ">Previous</button>" +
-          '<button type="button" class="secondary" id="next-page"' +
-          (state.listPage === pages ? " disabled" : "") +
-          ">Next</button>"
+      "<span>Showing " + to + " of " + rows.length + " sites</span>" +
+      (to < rows.length
+        ? '<button type="button" class="secondary" id="more-rows">Show ' + Math.min(state.pageSize, rows.length - to) + " more</button>"
         : "");
-    const prev = $("#prev-page");
-    const next = $("#next-page");
-    if (prev)
-      prev.addEventListener("click", function () {
-        state.listPage -= 1;
-        renderList();
-      });
-    if (next)
-      next.addEventListener("click", function () {
+    const more = $("#more-rows");
+    if (more)
+      more.addEventListener("click", function () {
         state.listPage += 1;
         renderList();
       });
@@ -498,18 +482,45 @@
     if (marker && fly) {
       const z = Math.max(state.map.getZoom(), 11);
       state.map.setView([s.lat, s.lon], z);
-      marker.openPopup();
+      state.clusters[s.layer].zoomToShowLayer(marker, function () {
+        marker.openPopup();
+      });
     }
     renderList();
     const row = document.querySelector('#list-table tr[data-id="' + id + '"]');
     if (row) row.scrollIntoView({ block: "nearest" });
   }
 
+  function ensureLayer(id) {
+    if (state.built[id]) return;
+    state.built[id] = true;
+    const group = state.clusters[id];
+    const batch = [];
+    state.sites.forEach(function (s) {
+      if (s.layer !== id) return;
+      const hollow = s.layer === "teslaSoon";
+      const m = L.marker([s.lat, s.lon], {
+        icon: pinIcon(s.layer, hollow),
+        title: (s.name || s.city) + ", " + s.state,
+        keyboard: true
+      });
+      m.bindPopup(function () { return popupHtml(s); }, { maxWidth: 320 });
+      m.on("click", function () {
+        state.activeId = s.id;
+        renderList();
+      });
+      state.markers.set(s.id, m);
+      batch.push(m);
+    });
+    group.addLayers(batch);
+  }
+
   function syncLayers() {
-    LAYERS.forEach(function (L) {
-      const g = state.clusters[L.id];
+    LAYERS.forEach(function (ly) {
+      const g = state.clusters[ly.id];
       if (!g) return;
-      if (state.layerOn[L.id]) {
+      if (state.layerOn[ly.id]) {
+        ensureLayer(ly.id);
         if (!state.map.hasLayer(g)) state.map.addLayer(g);
       } else if (state.map.hasLayer(g)) {
         state.map.removeLayer(g);
@@ -518,36 +529,21 @@
   }
 
   function initMap() {
-    const map = L.map("map", { scrollWheelZoom: true, worldCopyJump: true }).setView([39.8, -96.5], 4);
+    const map = L.map("map", { scrollWheelZoom: true, worldCopyJump: true, tap: false }).setView([39.8, -96.5], 4);
     state.map = map;
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19
     }).addTo(map);
 
-    LAYERS.forEach(function (L) {
-      state.clusters[L.id] = L.markerClusterGroup({
+    LAYERS.forEach(function (ly) {
+      state.clusters[ly.id] = L.markerClusterGroup({
         showCoverageOnHover: false,
         maxClusterRadius: 48,
         spiderfyOnMaxZoom: true,
-        disableClusteringAtZoom: 12
+        disableClusteringAtZoom: 12,
+        chunkedLoading: true
       });
-    });
-
-    state.sites.forEach(function (s) {
-      const hollow = s.layer === "teslaSoon";
-      const m = L.marker([s.lat, s.lon], {
-        icon: pinIcon(s.layer, hollow),
-        title: (s.name || s.city) + ", " + s.state,
-        keyboard: true
-      });
-      m.bindPopup(popupHtml(s), { maxWidth: 320 });
-      m.on("click", function () {
-        state.activeId = s.id;
-        renderList();
-      });
-      state.markers.set(s.id, m);
-      state.clusters[s.layer].addLayer(m);
     });
 
     syncLayers();
@@ -626,13 +622,37 @@
     el.textContent = msg;
   }
 
+  function expand(data) {
+    const cols = data.cols, d = data.dict;
+    return data.rows.map(function (r, i) {
+      const o = { id: i };
+      for (let k = 0; k < cols.length; k++) {
+        const c = cols[k];
+        let v = r[k];
+        if (d[c]) v = v < 0 ? null : d[c][v];
+        o[c] = v;
+      }
+      if (o.note == null) o.note = "";
+      if (o.asOf == null) o.asOf = "";
+      return o;
+    });
+  }
+
+  function loadBadge() {
+    const img = document.querySelector("img[data-src]");
+    if (!img) return;
+    const go = function () { img.src = img.getAttribute("data-src"); };
+    if (document.readyState === "complete") setTimeout(go, 1500);
+    else window.addEventListener("load", function () { setTimeout(go, 1500); });
+  }
+
   fetch("data.json")
     .then(function (res) {
       if (!res.ok) throw new Error("Could not load data.json (" + res.status + ")");
       return res.json();
     })
     .then(function (data) {
-      state.sites = data.sites || [];
+      state.sites = expand(data);
       renderMetrics();
       renderLayers();
       renderStateFilter();
@@ -640,6 +660,7 @@
       renderCounts();
       renderList();
       bindUi();
+      loadBadge();
     })
     .catch(function (err) {
       showError(
