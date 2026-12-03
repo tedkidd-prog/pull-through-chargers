@@ -491,6 +491,14 @@
     if (row) row.scrollIntoView({ block: "nearest" });
   }
 
+  // Fallback so the map still works (without clustering) if the cluster plugin is unavailable.
+  function plainGroup() {
+    const g = L.layerGroup();
+    g.addLayers = function (ms) { ms.forEach(function (m) { g.addLayer(m); }); };
+    g.zoomToShowLayer = function (m, cb) { cb(); };
+    return g;
+  }
+
   function ensureLayer(id) {
     if (state.built[id]) return;
     state.built[id] = true;
@@ -537,7 +545,7 @@
     }).addTo(map);
 
     LAYERS.forEach(function (ly) {
-      state.clusters[ly.id] = L.markerClusterGroup({
+      state.clusters[ly.id] = (typeof L.markerClusterGroup === "function" ? L.markerClusterGroup : plainGroup)({
         showCoverageOnHover: false,
         maxClusterRadius: 48,
         spiderfyOnMaxZoom: true,
